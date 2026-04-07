@@ -11,6 +11,7 @@ import {
 } from "effect";
 import { RpcClient } from "effect/unstable/rpc";
 
+import { toastManager } from "./components/ui/toast";
 import { ClientTracingLive, configureClientTracing } from "./observability/clientTracing";
 import {
   createWsRpcProtocolLayer,
@@ -67,7 +68,22 @@ export class WsTransport {
     await this.tracingReady;
     const session = this.session;
     const client = await session.clientPromise;
-    return await session.runtime.runPromise(Effect.suspend(() => execute(client)));
+    try {
+      return await session.runtime.runPromise(Effect.suspend(() => execute(client)));
+    } catch (error) {
+      const message = formatErrorMessage(error);
+      if (message.toLowerCase().includes("request timed out") || message.toLowerCase().includes("timeout")) {
+        toastManager.add({
+          type: "error",
+          title: "Request Timed Out",
+          description: message,
+          data: {
+            dismissAfterVisibleMs: 8_000,
+          },
+        });
+      }
+      throw error;
+    }
   }
 
   async requestStream<TValue>(
